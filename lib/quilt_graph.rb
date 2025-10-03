@@ -8,7 +8,8 @@ module QuiltGraph
     graph_topology = blob_graph_data[:graph_topology] || {} # Ensure graph_topology exists
     graph = {
       vertices: graph_topology[:vertices] ? graph_topology[:vertices].dup : {},
-      edges:    graph_topology[:edges] ? graph_topology[:edges].map(&:dup) : []
+      edges:    graph_topology[:edges] ? graph_topology[:edges].map(&:dup) : [],
+      detailed_edges: graph_topology[:detailed_edges] ? graph_topology[:detailed_edges].map(&:dup) : []
     }
 
     # Initialize internal graph properties

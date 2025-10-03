@@ -26,6 +26,7 @@ require_relative 'lib/impressionist'
 require_relative 'lib/blob_graph'
 require_relative 'lib/quilt_graph'
 require_relative 'lib/palette_manager'
+require_relative 'lib/quilt_piece'
 
 enable :sessions
 set :bind, '0.0.0.0'
@@ -602,9 +603,17 @@ post '/step3' do
 
   # QuiltGraph.correct_quilt now expects the full blob_graph_data structure
   quilt_graph_output = QuiltGraph.correct_quilt(blob_graph_data)
+  
+  # Store the corrected quilt graph in session for piece extraction
+  session[:quilt_graph] = quilt_graph_output
 
   final_svg = QuiltGraph.graph_to_svg_string(quilt_graph_output)
   File.write(path_final_svg, final_svg)
+  
+  # Generate individual piece SVGs
+  pieces_svg = QuiltPiece.all_pieces_to_svg(quilt_graph_output, show_labels: true)
+  s_dir, _ = session_dir_and_uid
+  File.write(File.join(s_dir, 'quilt_pieces.svg'), pieces_svg)
 
   <<~HTML
     <!DOCTYPE html>
@@ -620,7 +629,13 @@ post '/step3' do
       <h2>Final Quilt‐Legal SVG</h2>
       <p>The final smoothed and validated quilt diagram:</p>
       #{inline_svg_tag(final_svg)}
-      <p><a href="/download_final">Download SVG</a></p>
+      <p>
+        <a href="/download_final">Download Complete Quilt SVG</a> | 
+        <a href="/view_pieces">View Individual Quilt Pieces</a> |
+        <a href="/export_pieces">Export Quilt Pieces as SVG Files</a>
+      </p>
+      <h3>Quilt Pieces with Labels</h3>
+      #{inline_svg_tag(pieces_svg)}
     </body>
     </html>
   HTML
@@ -630,6 +645,112 @@ end
 # Route to download final SVG file
 get '/download_final' do
   send_file path_final_svg, filename: "quilt_legal.svg", type: "image/svg+xml"
+end
+
+# ----------------------------------------------------------------------------
+# Route to view individual quilt pieces
+get '/view_pieces' do
+  quilt_graph = session[:quilt_graph]
+  halt 400, "Quilt graph not found. Please complete Step 3 first." unless quilt_graph
+  
+  face_geometries = QuiltPiece.extract_face_geometries(quilt_graph)
+  
+  pieces_html = []
+  face_geometries.each do |face_id, geom|
+    svg = QuiltPiece.face_to_svg(geom, padding: 10, stroke_width: 2)
+    color_hex = QuiltPiece.color_to_hex(geom[:color]) || '#cccccc'
+    pieces_html << <<~PIECE
+      <div style="display: inline-block; margin: 10px; border: 1px solid #ccc; padding: 10px;">
+        <h4>Piece #{face_id}</h4>
+        <div style="width: 200px; height: 200px;">
+          #{svg}
+        </div>
+        <p>Color: <span style="background-color: #{color_hex}; padding: 2px 8px;">#{color_hex}</span></p>
+        <p>Vertices: #{geom[:vertices].length}</p>
+      </div>
+    PIECE
+  end
+  
+  <<~HTML
+    <!DOCTYPE html>
+    <html>
+    <head>
+      <meta charset="utf-8" />
+      <title>Individual Quilt Pieces</title>
+      <style>
+        body { font-family: Arial, sans-serif; margin: 20px; }
+      </style>
+    </head>
+    <body>
+      <h2>Individual Quilt Pieces</h2>
+      <p>Each piece represents a separate face in the quilt graph that can be cut from fabric.</p>
+      <div style="display: flex; flex-wrap: wrap;">
+        #{pieces_html.join("\n")}
+      </div>
+      <p><a href="/export_pieces">Export All Pieces as SVG Files</a></p>
+      <p><a href="/step3" method="POST">Back to Quilt</a></p>
+    </body>
+    </html>
+  HTML
+end
+
+# ----------------------------------------------------------------------------
+# Route to export individual quilt pieces as SVG files
+get '/export_pieces' do
+  quilt_graph = session[:quilt_graph]
+  halt 400, "Quilt graph not found. Please complete Step 3 first." unless quilt_graph
+  
+  s_dir, sid = session_dir_and_uid
+  pieces_dir = File.join(s_dir, 'quilt_pieces')
+  
+  # Export all pieces
+  exported_files = QuiltPiece.export_pieces_as_svgs(
+    quilt_graph, 
+    pieces_dir,
+    padding: 20,
+    stroke_width: 2,
+    show_vertices: false
+  )
+  
+  # Create a simple index page
+  file_list = exported_files.map do |file|
+    basename = File.basename(file)
+    "<li><a href='/download_piece/#{basename}'>#{basename}</a></li>"
+  end.join("\n")
+  
+  <<~HTML
+    <!DOCTYPE html>
+    <html>
+    <head>
+      <meta charset="utf-8" />
+      <title>Export Quilt Pieces</title>
+      <style>
+        body { font-family: Arial, sans-serif; margin: 20px; }
+      </style>
+    </head>
+    <body>
+      <h2>Exported Quilt Pieces</h2>
+      <p>#{exported_files.length} quilt pieces have been exported as individual SVG files:</p>
+      <ul>
+        #{file_list}
+      </ul>
+      <p><a href="/download_all_pieces">Download All as ZIP</a></p>
+      <p><a href="/view_pieces">Back to Piece Viewer</a></p>
+    </body>
+    </html>
+  HTML
+end
+
+# Route to download individual piece
+get '/download_piece/:filename' do |filename|
+  s_dir, _ = session_dir_and_uid
+  piece_file = File.join(s_dir, 'quilt_pieces', filename)
+  
+  # Security check
+  halt 404, "Invalid filename" if filename.include?('..') || filename.start_with?('/')
+  halt 404, "File not found" unless File.exist?(piece_file)
+  
+  send_file piece_file, filename: filename, type: "image/svg+xml"
 end
 
 # ----------------------------------------------------------------------------
