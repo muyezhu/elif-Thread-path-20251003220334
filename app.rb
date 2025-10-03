@@ -602,6 +602,7 @@ post '/step3' do
 
   # QuiltGraph.correct_quilt now expects the full blob_graph_data structure
   quilt_graph_output = QuiltGraph.correct_quilt(blob_graph_data)
+  session[:quilt_graph_output] = quilt_graph_output # Store for pieces view
 
   final_svg = QuiltGraph.graph_to_svg_string(quilt_graph_output)
   File.write(path_final_svg, final_svg)
@@ -621,6 +622,8 @@ post '/step3' do
       <p>The final smoothed and validated quilt diagram:</p>
       #{inline_svg_tag(final_svg)}
       <p><a href="/download_final">Download SVG</a></p>
+      <hr>
+      <p><a href="/pieces">View Individual Pieces</a></p>
     </body>
     </html>
   HTML
@@ -630,6 +633,64 @@ end
 # Route to download final SVG file
 get '/download_final' do
   send_file path_final_svg, filename: "quilt_legal.svg", type: "image/svg+xml"
+end
+
+get '/pieces' do
+  quilt_graph = session[:quilt_graph_output]
+  halt 400, "No quilt graph data in session. Please start over." unless quilt_graph
+
+  all_vertices = quilt_graph[:vertices]
+  faces = quilt_graph[:faces]
+
+  # Filter out faces that are likely background (e.g., transparent or white)
+  # and faces with no vertices.
+  piece_faces = faces.select do |_, face_data|
+    face_data[:vertices] && !face_data[:vertices].empty? &&
+    face_data[:color] && ChunkyPNG::Color.a(face_data[:color]) > 0
+  end
+
+  svg_pieces = piece_faces.map do |face_id, face_data|
+    {
+      id: face_id,
+      svg: QuiltGraph.face_to_svg_string(face_data[:vertices], all_vertices, face_data[:color])
+    }
+  end
+
+  <<~HTML
+    <!DOCTYPE html>
+    <html>
+    <head>
+      <meta charset="utf-8" />
+      <title>Individual Quilt Pieces</title>
+      <style>
+        body { font-family: Arial, sans-serif; margin: 20px; }
+        .piece-container {
+          display: inline-block;
+          border: 1px solid #ccc;
+          margin: 10px;
+          padding: 10px;
+          width: 200px;
+          height: 200px;
+          vertical-align: top;
+        }
+        .piece-container svg {
+          width: 100%;
+          height: 100%;
+        }
+      </style>
+    </head>
+    <body>
+      <h2>Individual Quilt Pieces</h2>
+      <p>These are the individual geometric pieces for your quilt pattern.</p>
+      <div>
+        #{svg_pieces.map do |p|
+          "<div class='piece-container'><h4>Piece #{p[:id]}</h4>#{p[:svg]}</div>"
+        end.join}
+      </div>
+      <p><a href="/">Start Over</a></p>
+    </body>
+    </html>
+  HTML
 end
 
 # ----------------------------------------------------------------------------

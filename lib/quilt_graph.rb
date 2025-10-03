@@ -120,6 +120,37 @@ module QuiltGraph
     svg_lines.join("\n")
   end
 
+  def self.face_to_svg_string(face_vids, all_vertices, color_val)
+    return "<svg />" if face_vids.empty?
+
+    path_coords = face_vids.map { |vid| all_vertices[vid] }.compact
+    return "<svg />" if path_coords.length < 2 # Need at least two points for a path
+
+    xs = path_coords.map { |pt| pt[0] }
+    ys = path_coords.map { |pt| pt[1] }
+    min_x, max_x = xs.minmax
+    min_y, max_y = ys.minmax
+
+    pad = 10.0
+    vb_x = min_x - pad
+    vb_y = min_y - pad
+    vb_w = (max_x - min_x) + 2 * pad
+    vb_h = (max_y - min_y) + 2 * pad
+    vb_w = pad * 2 if vb_w <= pad # Ensure non-zero width/height
+    vb_h = pad * 2 if vb_h <= pad
+
+    path_data = "M " + path_coords.map { |x, y| "#{x} #{y}" }.join(" L ") + " Z"
+    fill_color = color_val ? ChunkyPNG::Color.to_hex(color_val, false) : "none"
+
+    svg_lines = [
+      '<?xml version="1.0" encoding="UTF-8"?>',
+      "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"#{vb_x} #{vb_y} #{vb_w} #{vb_h}\" preserveAspectRatio=\"xMidYMid meet\">",
+      "  <path d=\"#{path_data}\" fill=\"#{fill_color}\" stroke=\"black\" stroke-width=\"1\" />",
+      "</svg>"
+    ]
+    svg_lines.join("\n")
+  end
+
   # ----------------------------------------------------------------------------
   # Checks if a graph is a "legal" quilt according to specific criteria.
   # A legal quilt must:
