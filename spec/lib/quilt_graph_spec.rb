@@ -387,6 +387,25 @@ RSpec.describe QuiltGraph do
         expect(f_data).to be_a(Hash), "Face data should be a Hash {vertices: ..., color: ...}"
         expect(Set.new(f_data[:vertices])).to eq(expected_verts_set)
         expect(f_data[:vertices].size).to eq(4)
+
+        expect(f_data[:edges]).to be_a(Array)
+        expect(f_data[:edges].size).to eq(f_data[:vertices].size)
+        expect(f_data[:edges].map { |edge| edge[:from] }).to eq(f_data[:vertices])
+
+        expected_undirected_edges = Set.new([
+          [:v1, :v2],
+          [:v2, :v3],
+          [:v3, :v4],
+          [:v1, :v4]
+        ].map { |edge| edge.sort })
+        actual_undirected_edges = Set.new(f_data[:edges].map { |edge| edge[:undirected] })
+        expect(actual_undirected_edges).to eq(expected_undirected_edges)
+
+        f_data[:edges].each do |edge|
+          expect(edge[:geometry]).to be_a(Hash)
+          expect(edge[:geometry][:from]).to eq(graph_topology_data[:vertices][edge[:from]])
+          expect(edge[:geometry][:to]).to eq(graph_topology_data[:vertices][edge[:to]])
+        end
       end
 
       colors_found = all_faces_data.map { |f_data| f_data[:color] }.compact
@@ -454,14 +473,41 @@ RSpec.describe QuiltGraph do
       expect(face1_data).not_to be_nil, "Face 1 not found"
       expect(face1_data[:color]).to eq(red), "Face 1 color mismatch. Expected red, got #{face1_data[:color]}"
       expect(face1_data[:vertices].size).to eq(4)
+      expect(face1_data[:edges].map { |edge| edge[:from] }).to eq(face1_data[:vertices])
+      expected_face1_edges = Set.new([
+        [:v1, :v2], [:v2, :v3], [:v3, :v4], [:v1, :v4]
+      ].map { |edge| edge.sort })
+      expect(Set.new(face1_data[:edges].map { |edge| edge[:undirected] })).to eq(expected_face1_edges)
+      face1_data[:edges].each do |edge|
+        expect(edge[:geometry][:from]).to eq(graph_topology_data[:vertices][edge[:from]])
+        expect(edge[:geometry][:to]).to eq(graph_topology_data[:vertices][edge[:to]])
+      end
 
       expect(face2_data).not_to be_nil, "Face 2 not found"
       expect(face2_data[:color]).to eq(green), "Face 2 color mismatch. Expected green, got #{face2_data[:color]}"
       expect(face2_data[:vertices].size).to eq(4)
+      expect(face2_data[:edges].map { |edge| edge[:from] }).to eq(face2_data[:vertices])
+      expected_face2_edges = Set.new([
+        [:v2, :v3], [:v3, :v6], [:v5, :v6], [:v2, :v5]
+      ].map { |edge| edge.sort })
+      expect(Set.new(face2_data[:edges].map { |edge| edge[:undirected] })).to eq(expected_face2_edges)
+      face2_data[:edges].each do |edge|
+        expect(edge[:geometry][:from]).to eq(graph_topology_data[:vertices][edge[:from]])
+        expect(edge[:geometry][:to]).to eq(graph_topology_data[:vertices][edge[:to]])
+      end
 
       expect(outer_face_data).not_to be_nil, "Outer face not found"
       expect(outer_face_data[:color]).to eq(blue), "Outer face color mismatch. Expected blue, got #{outer_face_data[:color]}"
       expect(outer_face_data[:vertices].size).to eq(6)
+      expect(outer_face_data[:edges].map { |edge| edge[:from] }).to eq(outer_face_data[:vertices])
+      expected_outer_edges = Set.new([
+        [:v1, :v4], [:v3, :v4], [:v3, :v6], [:v5, :v6], [:v2, :v5], [:v1, :v2]
+      ].map { |edge| edge.sort })
+      expect(Set.new(outer_face_data[:edges].map { |edge| edge[:undirected] })).to eq(expected_outer_edges)
+      outer_face_data[:edges].each do |edge|
+        expect(edge[:geometry][:from]).to eq(graph_topology_data[:vertices][edge[:from]])
+        expect(edge[:geometry][:to]).to eq(graph_topology_data[:vertices][edge[:to]])
+      end
     end
   end
 

@@ -247,6 +247,7 @@ module QuiltGraph
         # Start of a new face traversal
         new_face_id = _new_face_id(graph)
         current_face_vertices = []
+        current_face_edges = []
 
         # Initialize traversal variables
         # `curr_v` is the vertex we are currently at.
@@ -259,6 +260,18 @@ module QuiltGraph
           # Add the current vertex to the face path.
           # Using `<< curr_v` is fine, duplicates won't occur if graph is simple and path is a cycle.
           current_face_vertices << curr_v
+
+          from_coords = graph[:vertices][curr_v]
+          to_coords = graph[:vertices][next_v]
+          current_face_edges << {
+            from: curr_v,
+            to: next_v,
+            undirected: [curr_v, next_v].sort,
+            geometry: {
+              from: from_coords ? from_coords.dup : nil,
+              to: to_coords ? to_coords.dup : nil
+            }
+          }
           visited_directed_edges.add([curr_v, next_v])
 
           # Prepare for the next step: the current `next_v` becomes the new `curr_v`
@@ -324,7 +337,11 @@ module QuiltGraph
               face_color = avg_colors_map[blob_id]
             end
           end
-          graph[:faces][new_face_id] = { vertices: current_face_vertices, color: face_color }
+          graph[:faces][new_face_id] = {
+            vertices: current_face_vertices,
+            color: face_color,
+            edges: current_face_edges
+          }
         end
       end
     end
