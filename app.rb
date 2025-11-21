@@ -602,6 +602,7 @@ post '/step3' do
 
   # QuiltGraph.correct_quilt now expects the full blob_graph_data structure
   quilt_graph_output = QuiltGraph.correct_quilt(blob_graph_data)
+  session[:quilt_graph_output] = quilt_graph_output # Store for pieces view
 
   final_svg = QuiltGraph.graph_to_svg_string(quilt_graph_output)
   File.write(path_final_svg, final_svg)
@@ -622,6 +623,8 @@ post '/step3' do
       #{inline_svg_tag(final_svg)}
       <p><a href="/download_final">Download SVG</a></p>
     </body>
+      <hr>
+      <p><a href="/pieces">View Individual Pieces</a></p>
     </html>
   HTML
 end
@@ -662,4 +665,58 @@ get '/tmp/:sid/:file' do |sid, file|
   rescue Errno::ENOENT
     halt 404, "File not found during path resolution"
   end
+end
+
+get '/pieces' do
+  quilt_graph = session[:quilt_graph_output]
+  halt 400, "No quilt graph data in session. Please start over." unless quilt_graph
+
+  all_vertices = quilt_graph[:vertices]
+  faces = quilt_graph[:faces]
+
+  piece_faces = faces.select do |_, face_data|
+    face_data[:vertices] && !face_data[:vertices].empty? &&
+    face_data[:color] && ChunkyPNG::Color.a(face_data[:color]) > 0
+  end
+
+  svg_pieces = piece_faces.map do |face_id, face_data|
+    {
+      id: face_id,
+      svg: QuiltGraph.face_to_svg_string(face_data[:vertices], all_vertices, face_data[:color])
+    }
+  end
+
+  <<~HTML
+    <!DOCTYPE html>
+    <html>
+    <head>
+      <meta charset="utf-8" />
+      <title>Individual Quilt Pieces</title>
+      <style>
+        body { font-family: Arial, sans-serif; margin: 20px; }
+        .piece-container {
+          display: inline-block;
+          border: 1px solid #ccc;
+          margin: 10px;
+          padding: 10px;
+          width: 200px;
+          height: 200px;
+          vertical-align: top;
+        }
+        .piece-container svg {
+          width: 100%;
+          height: 100%;
+        }
+        h3 { margin-top: 0; font-size: 14px; }
+      </style>
+    </head>
+    <body>
+      <h1>Individual Quilt Pieces</h1>
+      <p>Below are the isolated quilt pieces extracted from the graph.</p>
+      #{svg_pieces.map { |piece| "<div class=\"piece-container\"><h3>Piece #{piece[:id]}</h3>#{piece[:svg]}</div>" }.join("\n")}
+      <hr>
+      <p><a href="/">Start Over</a></p>
+    </body>
+    </html>
+  HTML
 end
